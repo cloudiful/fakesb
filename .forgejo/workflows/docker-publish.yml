@@ -10,69 +10,255 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: docker-publish-${{ github.ref }}
+  group: fakesb-docker-publish
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  SQLX_OFFLINE: "true"
+
 jobs:
-  build-and-publish:
+  verify-tag:
+    name: Verify release tag
     runs-on: aio
+    timeout-minutes: 5
+    steps:
+      - name: Check strict release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+            if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "Release tag must be strict numeric vX.Y.Z: $tag" >&2
+              exit 1
+            fi
+          fi
+
+  build-binaries:
+    name: Build ${{ matrix.target }} binary
+    needs: verify-tag
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: aio
+          - target: aarch64-apple-darwin
+            runner: macos-arm64
+          - target: x86_64-pc-windows-msvc
+            runner: windows-amd64
+            binary_name: fakESB.exe
+            release_suffix: .exe
+    runs-on: ${{ matrix.runner }}
     env:
-      CARGO_TERM_COLOR: always
-      SQLX_OFFLINE: "true"
+      TARGET: ${{ matrix.target }}
+      BINARY_NAME: ${{ matrix.binary_name || 'fakESB' }}
+      RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'manual' }}
+      RELEASE_ASSET: fakesb-${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'manual' }}-${{ matrix.target }}${{ matrix.release_suffix || '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
-      - name: Reset Docker build input
+      - name: Build binary
         shell: bash
-        run: rm -rf ci-image-input
+        working-directory: server
+        run: |
+          set -euo pipefail
+          test "$(rustc -vV | awk '/^host:/ {print $2}')" = "$TARGET"
+          cargo build --release --target "$TARGET" --bin fakESB
 
-      - name: Build Rust artifacts
-        uses: https://forgejo.cloud1ful.com/actions/workflows/actions/build-rust-artifacts@v0.3.1
-        with:
-          working_directory: server
-          output_directory: ../ci-image-input
-          build_command: cargo build --release --bin fakESB
-          binary_mappings: >-
-            [{"source":"target/release/fakESB","destination":"app/bin/fakESB"}]
-
-      - name: Export OpenAPI
-        shell: bash
-        run: ci-image-input/app/bin/fakESB export-openapi > web/openapi.json
-
-      - name: Build frontend
-        working-directory: web
+      - name: Validate binary
         shell: bash
         run: |
           set -euo pipefail
+          binary="server/target/${TARGET}/release/${BINARY_NAME}"
+          test -s "$binary"
+          size="$(wc -c < "$binary")"
+          case "$TARGET" in
+            x86_64-unknown-linux-gnu)
+              file "$binary" | grep -Eqi 'ELF 64-bit.*x86-64'
+              ;;
+            aarch64-apple-darwin)
+              file "$binary" | grep -Eqi 'Mach-O 64-bit.*arm64'
+              ;;
+            x86_64-pc-windows-msvc)
+              test "$RUNNER_OS" = "Windows"
+              case "$BINARY_NAME" in
+                *.exe) ;;
+                *) echo "Windows binary must have an .exe suffix" >&2; exit 1 ;;
+              esac
+              ;;
+            *)
+              echo "unsupported target: ${TARGET}" >&2
+              exit 1
+              ;;
+          esac
+          echo "${binary} size=${size} bytes"
+          cp "$binary" "$RELEASE_ASSET"
+          test -s "$RELEASE_ASSET"
+
+      - name: Upload binary
+        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
+        with:
+          overwrite: true
+          name: native-${{ github.run_id }}-${{ matrix.target }}
+          path: ${{ env.RELEASE_ASSET }}
+          if-no-files-found: error
+          retention-days: 7
+
+  image:
+    name: Build prebuilt-runtime image
+    needs: build-binaries
+    runs-on: aio
+    env:
+      BINARY_ASSET: fakesb-${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'manual' }}-x86_64-unknown-linux-gnu
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download amd64 binary
+        uses: https://code.forgejo.org/forgejo/download-artifact@v4
+        with:
+          name: native-${{ github.run_id }}-x86_64-unknown-linux-gnu
+          path: binary-artifact
+
+      - name: Prepare binary input
+        shell: bash
+        run: |
+          set -euo pipefail
+          files="$(find binary-artifact -maxdepth 1 -type f | wc -l)"
+          test "$files" -eq 1
+          test -f "binary-artifact/${BINARY_ASSET}"
+          chmod +x "binary-artifact/${BINARY_ASSET}"
+
+      - name: Export OpenAPI
+        shell: bash
+        run: |
+          set -euo pipefail
+          "binary-artifact/${BINARY_ASSET}" export-openapi > web/openapi.json
+          test -s web/openapi.json
+
+      - name: Install frontend dependencies
+        shell: bash
+        working-directory: web
+        run: |
+          set -euo pipefail
           bun install --no-save --minimum-release-age 604800
+
+      - name: Generate frontend
+        shell: bash
+        working-directory: web
+        run: |
+          set -euo pipefail
           bunx openapi-typescript openapi.json -o types/api.generated.ts
           bun run generate
           test -f .output/public/index.html
           mkdir -p ../ci-image-input/frontend-dist
           cp -R .output/public/. ../ci-image-input/frontend-dist/
 
-      - name: Build and push Docker target with Buildx Bake
-        uses: https://forgejo.cloud1ful.com/actions/workflows/actions/publish-docker-targets@v0.3.1
+      - name: Prepare Docker input directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-image-input/app/bin
+          install -Dm755 "binary-artifact/${BINARY_ASSET}" ci-image-input/app/bin/fakESB
+          test -x ci-image-input/app/bin/fakESB
+          test -f ci-image-input/frontend-dist/index.html
+
+      - name: Build prebuilt-runtime image for manual run
+        if: github.event_name == 'workflow_dispatch'
+        uses: https://forgejo.cloud1ful.com/actions/workflows/actions/publish-docker@main
         with:
           context: .
           dockerfile: ./Dockerfile
           platform: linux/amd64
           targets: >-
             [{"target":"prebuilt-runtime","image_suffix":""}]
+          image_repo: zot.cloud1ful.com/${{ github.repository }}
+          push: "false"
+          publish_manifests: "false"
+          labels: |
+            org.opencontainers.image.source=https://forgejo.cloud1ful.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.title=fakesb
           builder_name_prefix: fakesb
           inline_cache: "true"
           inline_cache_tag: latest-amd64
-          username: ${{ github.actor }}
-          password: ${{ secrets.REGISTRY_TOKEN }}
 
+      - name: Build and push prebuilt-runtime image
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: https://forgejo.cloud1ful.com/actions/workflows/actions/publish-docker-targets@main
+        with:
+          context: .
+          dockerfile: ./Dockerfile
+          platform: linux/amd64
+          targets: >-
+            [{"target":"prebuilt-runtime","image_suffix":""}]
+          image_repo: zot.cloud1ful.com/${{ github.repository }}
+          labels: |
+            org.opencontainers.image.source=https://forgejo.cloud1ful.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.title=fakesb
+          builder_name_prefix: fakesb
+          inline_cache: "true"
+          inline_cache_tag: latest-amd64
+
+  publish-manifest:
+    name: Publish Docker manifest
+    if: >-
+      success() &&
+      github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: image
+    runs-on: aio
+    steps:
       - name: Publish Docker manifest
-        uses: https://forgejo.cloud1ful.com/actions/workflows/actions/publish-docker-manifests@v0.3.1
+        uses: https://forgejo.cloud1ful.com/actions/workflows/actions/publish-docker-manifests@main
         with:
           architectures: amd64
           targets: >-
             [{"target":"prebuilt-runtime","image_suffix":""}]
-          username: ${{ github.actor }}
-          password: ${{ secrets.REGISTRY_TOKEN }}
+          image_repo: zot.cloud1ful.com/${{ github.repository }}
+
+  mirror:
+    name: Mirror release to Docker Hub
+    runs-on: aio
+    needs: publish-manifest
+    if: >-
+      success() &&
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
+      github.event.ref == github.ref && !github.event.deleted &&
+      github.event.after && github.event.after != '0000000000000000000000000000000000000000'
+    steps:
+      - uses: https://forgejo.cloud1ful.com/actions/workflows/actions/mirror-hub@main
+        env:
+          MIRROR_RELEASE_PREFIX: v
+          REUSE_IMAGE_REPO: ${{ format('zot.cloud1ful.com/{0}', github.repository) }}
+          REUSE_MATRIX: '{"include":[{"platform":"linux/amd64","runner":"aio"}]}'
+          RELEASE_TOKEN: ${{ github.token }}
+
+  release:
+    name: Publish coordinated release
+    needs: build-binaries
+    if: >-
+      success() &&
+      startsWith(github.ref, 'refs/tags/v') &&
+      github.event.ref == github.ref && !github.event.deleted &&
+      github.event.after && github.event.after != '0000000000000000000000000000000000000000'
+    uses: actions/workflows/.forgejo/workflows/packaged-release.yml@main
+    with:
+      release_manifest: '{"artifacts":[{"key":"x86_64-unknown-linux-gnu","name":"fakesb-{tag}-x86_64-unknown-linux-gnu"},{"key":"aarch64-apple-darwin","name":"fakesb-{tag}-aarch64-apple-darwin"},{"key":"x86_64-pc-windows-msvc","name":"fakesb-{tag}-x86_64-pc-windows-msvc.exe"}],"sources":[],"releaseNotes":false,"sidecars":true}'
+      binary: fakesb
+      github_repository: cloudiful/fakesb
+      publish: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    secrets:
+      GH_RELEASE_APP_ID: ${{ secrets.GH_RELEASE_APP_ID }}
+      GH_RELEASE_PRIVATE_KEY: ${{ secrets.GH_RELEASE_PRIVATE_KEY }}
