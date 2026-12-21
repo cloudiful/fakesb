@@ -10,9 +10,8 @@ web/.env.*
 target/
 server/target/
 web/node_modules/
-web/.nuxt/
-web/.output/
 web/dist/
+web/src/generated/
 web/bun.lock
 
 # Runtime data

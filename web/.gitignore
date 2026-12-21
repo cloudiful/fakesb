@@ -7,8 +7,7 @@ lerna-debug.log*
 
 node_modules
 .DS_Store
-.output
-.nuxt
+src/generated
 dist
 dist-ssr
 coverage

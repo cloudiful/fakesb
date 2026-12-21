@@ -1,8 +1,8 @@
 .git
 server/target
 web/node_modules
-web/.output
-web/.nuxt
+web/dist
+web/src/generated
 web/bun.lock
 **/*.log
 **/.DS_Store

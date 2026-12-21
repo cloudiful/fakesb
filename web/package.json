@@ -4,32 +4,38 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "nuxt dev",
-    "build": "nuxt build",
-    "generate": "nuxt generate",
-    "preview": "nuxt preview",
-    "typecheck": "nuxt typecheck",
-    "lint": "eslint .",
-    "format": "prettier --write .",
-    "test:unit": "vitest run --passWithNoTests",
-    "api:generate": "bun run api:export && bunx openapi-typescript openapi.json -o types/api.generated.ts",
-    "api:export": "cd ../server && SQLX_OFFLINE=true cargo run --quiet --bin fakESB -- export-openapi > ../web/openapi.json"
+    "dev": "vite",
+    "build": "bun run gen:api:client && bun check --no-script -b && vite build",
+    "preview": "vite preview",
+    "check": "bun check --no-script -b",
+    "lint": "bun lint --no-script",
+    "format": "bun fmt --no-semi --single-quote src tests index.html vite.config.ts openapi-ts.config.ts",
+    "format:check": "bun fmt --check --no-semi --single-quote src tests index.html vite.config.ts openapi-ts.config.ts",
+    "test": "bun test",
+    "gen:api:client": "rm -rf src/generated/openapi && openapi-ts",
+    "api:export": "cd ../server && SQLX_OFFLINE=true cargo run --quiet --bin fakESB -- export-openapi > ../web/openapi.json",
+    "api:generate": "bun run api:export && bun run gen:api:client"
   },
   "dependencies": {
-    "@iconify-json/mdi": "^1.2.3",
-    "@nuxt/ui": "^4.10.0",
-    "@nuxtjs/i18n": "^10.4.1",
-    "nuxt": "^4.5.0",
-    "openapi-fetch": "^0.17.0"
+    "@cloudiful/ui": "git+https://github.com/cloudiful/ui.git#main",
+    "@tanstack/react-form": "^1.33.6",
+    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-table": "^9.3.1",
+    "lucide-react": "^1.56.0",
+    "radix-ui": "^1.8.4",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
-    "@nuxt/eslint": "^1.16.0",
-    "@types/node": "^22.20.1",
-    "eslint": "^9.39.5",
-    "openapi-typescript": "^7.13.0",
-    "prettier": "^3.9.6",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.10",
-    "vue-tsc": "^3.3.7"
+    "@hey-api/openapi-ts": "^0.99.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.5.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "6.0.3",
+    "vite": "^8.3.4"
   }
 }

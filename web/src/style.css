@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+@import '@cloudiful/ui/styles.css';
+@import '@cloudiful/ui/table.css';
+@import '@cloudiful/ui/filter.css';
+@import '@cloudiful/ui/controls.css';
+@import '@cloudiful/ui/overlay.css';
+@import '@cloudiful/ui/feedback.css';
+@import '@cloudiful/ui/form.css';
+@import '@cloudiful/ui/menu.css';
+
+:root {
+  color-scheme: light;
+  --cfui-bg: #f6f7f9;
+  --cfui-side: #ffffff;
+  --cfui-ink: #161a22;
+  --cfui-muted: #5b6472;
+  --cfui-line: #dde1e8;
+  --cfui-active: #e8eefc;
+  --cfui-accent: #2563eb;
+  --cfui-accent-ink: #ffffff;
+}
+
+.cfui-table-container {
+  --cfui-table-head: #eef1f6;
+  --cfui-table-hover: #f2f5fa;
+}
+
+.cfui-shell,
+.cfui-drawer {
+  color-scheme: light;
+}
+
+.cfui-control-field:where(:not(.cfui-table-pagination *)) {
+  width: 100%;
+}
+
+.cfui-main {
+  padding: 20px;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.font-mono-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
