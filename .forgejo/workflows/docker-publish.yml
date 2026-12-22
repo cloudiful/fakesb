@@ -119,6 +119,10 @@ jobs:
     runs-on: aio
     env:
       BINARY_ASSET: fakesb-${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'manual' }}-x86_64-unknown-linux-gnu
+      IMAGE_LABELS: |
+        org.opencontainers.image.source=https://forgejo.cloud1ful.com/${{ github.repository }}
+        org.opencontainers.image.revision=${{ github.sha }}
+        org.opencontainers.image.title=fakesb
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -174,36 +178,24 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         uses: https://forgejo.cloud1ful.com/actions/workflows/actions/publish-docker@main
         with:
-          context: .
-          dockerfile: ./Dockerfile
           platform: linux/amd64
           targets: >-
             [{"target":"prebuilt-runtime","image_suffix":""}]
           push: "false"
           publish_manifests: "false"
-          labels: |
-            org.opencontainers.image.source=https://forgejo.cloud1ful.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.title=fakesb
+          labels: ${{ env.IMAGE_LABELS }}
           builder_name_prefix: fakesb
-          inline_cache: "true"
           inline_cache_tag: latest-amd64
 
       - name: Build and push prebuilt-runtime image
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: https://forgejo.cloud1ful.com/actions/workflows/actions/publish-docker-targets@main
         with:
-          context: .
-          dockerfile: ./Dockerfile
           platform: linux/amd64
           targets: >-
             [{"target":"prebuilt-runtime","image_suffix":""}]
-          labels: |
-            org.opencontainers.image.source=https://forgejo.cloud1ful.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.title=fakesb
+          labels: ${{ env.IMAGE_LABELS }}
           builder_name_prefix: fakesb
-          inline_cache: "true"
           inline_cache_tag: latest-amd64
 
   publish-manifest:
