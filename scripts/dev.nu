@@ -78,7 +78,7 @@ def run-web [] {
     if not ("node_modules" | path exists) {
       ^bun install --minimum-release-age 604800
     }
-    with-env { NUXT_PUBLIC_API_BASE: "http://127.0.0.1:3000" } {
+    with-env { VITE_API_BASE: "http://127.0.0.1:3000" } {
       ^bun run dev --host 127.0.0.1 --port 5173
     }
   }
@@ -125,7 +125,7 @@ def main [command?: string] {
       print "Usage: nu scripts/dev.nu <backend|full>"
       print "Commands:"
       print "  backend   Start only the Rust API on http://127.0.0.1:3000"
-      print "  full      Start Rust API and Nuxt web dev server"
+      print "  full      Start Rust API and React web dev server"
       print "Config:"
       print "  DATABASE_URL is read from the shell environment"
       print "  FAKESB_SERVER__HOST defaults to 127.0.0.1"

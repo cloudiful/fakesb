@@ -159,11 +159,10 @@ jobs:
         working-directory: web
         run: |
           set -euo pipefail
-          bunx openapi-typescript openapi.json -o types/api.generated.ts
-          bun run generate
-          test -f .output/public/index.html
+          bun run build
+          test -f dist/index.html
           mkdir -p ../ci-image-input/frontend-dist
-          cp -R .output/public/. ../ci-image-input/frontend-dist/
+          cp -R dist/. ../ci-image-input/frontend-dist/
 
       - name: Prepare Docker input directory
         shell: bash
