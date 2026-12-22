@@ -147,22 +147,19 @@ jobs:
           "binary-artifact/${BINARY_ASSET}" export-openapi > web/openapi.json
           test -s web/openapi.json
 
-      - name: Install frontend dependencies
-        shell: bash
-        working-directory: web
-        run: |
-          set -euo pipefail
-          bun install --no-save --minimum-release-age 604800
+      - name: Build frontend
+        uses: https://forgejo.cloud1ful.com/actions/workflows/actions/build-bun@main
+        with:
+          working_directory: web
+          install_args: '["--minimum-release-age=604800"]'
 
-      - name: Generate frontend
+      - name: Stage frontend
         shell: bash
-        working-directory: web
         run: |
           set -euo pipefail
-          bun run build
-          test -f dist/index.html
-          mkdir -p ../ci-image-input/frontend-dist
-          cp -R dist/. ../ci-image-input/frontend-dist/
+          test -f web/dist/index.html
+          mkdir -p ci-image-input/frontend-dist
+          cp -R web/dist/. ci-image-input/frontend-dist/
 
       - name: Prepare Docker input directory
         shell: bash
