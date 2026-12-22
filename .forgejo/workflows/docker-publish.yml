@@ -179,7 +179,6 @@ jobs:
           platform: linux/amd64
           targets: >-
             [{"target":"prebuilt-runtime","image_suffix":""}]
-          image_repo: zot.cloud1ful.com/${{ github.repository }}
           push: "false"
           publish_manifests: "false"
           labels: |
@@ -199,7 +198,6 @@ jobs:
           platform: linux/amd64
           targets: >-
             [{"target":"prebuilt-runtime","image_suffix":""}]
-          image_repo: zot.cloud1ful.com/${{ github.repository }}
           labels: |
             org.opencontainers.image.source=https://forgejo.cloud1ful.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -222,7 +220,6 @@ jobs:
           architectures: amd64
           targets: >-
             [{"target":"prebuilt-runtime","image_suffix":""}]
-          image_repo: zot.cloud1ful.com/${{ github.repository }}
 
   mirror:
     name: Mirror release to Docker Hub
@@ -237,7 +234,6 @@ jobs:
       - uses: https://forgejo.cloud1ful.com/actions/workflows/actions/mirror-hub@main
         env:
           MIRROR_RELEASE_PREFIX: v
-          REUSE_IMAGE_REPO: ${{ format('zot.cloud1ful.com/{0}', github.repository) }}
           REUSE_MATRIX: '{"include":[{"platform":"linux/amd64","runner":"aio"}]}'
           RELEASE_TOKEN: ${{ github.token }}
 
@@ -252,8 +248,7 @@ jobs:
     uses: actions/workflows/.forgejo/workflows/packaged-release.yml@main
     with:
       release_manifest: '{"artifacts":[{"key":"x86_64-unknown-linux-gnu","name":"fakesb-{tag}-x86_64-unknown-linux-gnu"},{"key":"aarch64-apple-darwin","name":"fakesb-{tag}-aarch64-apple-darwin"},{"key":"x86_64-pc-windows-msvc","name":"fakesb-{tag}-x86_64-pc-windows-msvc.exe"}],"sources":[],"releaseNotes":false,"sidecars":true}'
-      binary: fakesb
-      github_repository: cloudiful/fakesb
+      publish_github: true
       publish: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     secrets:
       GH_RELEASE_APP_ID: ${{ secrets.GH_RELEASE_APP_ID }}
