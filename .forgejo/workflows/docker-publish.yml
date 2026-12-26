@@ -13,9 +13,6 @@ concurrency:
   group: fakesb-docker-publish
   cancel-in-progress: false
 
-permissions:
-  contents: read
-
 env:
   CARGO_TERM_COLOR: always
   SQLX_OFFLINE: "true"
