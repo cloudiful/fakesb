@@ -12,6 +12,7 @@ export type Locale = 'zh-CN' | 'en'
 const zhCN = {
   app: {
     title: 'HTTP Mock',
+    breadcrumb: '面包屑',
     targets: '目标地址',
     rules: '匹配规则',
     templates: '响应模板',
@@ -101,6 +102,7 @@ export type Messages = typeof zhCN
 const en: Messages = {
   app: {
     title: 'HTTP Mocks',
+    breadcrumb: 'Breadcrumb',
     targets: 'Targets',
     rules: 'Rules',
     templates: 'Response templates',

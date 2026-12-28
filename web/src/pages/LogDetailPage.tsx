@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { Button, Skeleton } from '@cloudiful/ui/controls'
 import { ErrorState } from '@cloudiful/ui/feedback'
 import { ConfirmDialog } from '@cloudiful/ui/overlay'
@@ -12,6 +12,7 @@ import {
 import { useTranslation } from '../i18n'
 import { useToast } from '../components/ToastProvider'
 import { PageHeader } from '../components/PageHeader'
+import { usePageActions } from '../components/AppShell'
 import { focusRowTrigger } from '../components/RowActions'
 import '../api/client'
 
@@ -28,9 +29,24 @@ export function LogDetailPage() {
   const id = Number(params.id)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const deleteMutation = useMutation(deleteLogMutation())
+  const setPageActions = usePageActions()
 
   const query = useQuery(getLogOptions({ path: { id } }))
   const data = query.data
+
+  useLayoutEffect(() => {
+    setPageActions(
+      <Button
+        variant="destructive"
+        aria-label={t('app.delete')}
+        disabled={deleteMutation.isPending}
+        onClick={() => setDeleteOpen(true)}
+      >
+        <Trash2 size={16} aria-hidden />
+      </Button>,
+    )
+    return () => setPageActions(null)
+  }, [deleteMutation.isPending, setPageActions, t])
 
   async function remove() {
     try {
@@ -68,28 +84,7 @@ export function LogDetailPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={`${t('app.logs')} #${id}`}
-        actions={
-          <>
-            <Button
-              variant="ghost"
-              aria-label={t('app.back')}
-              onClick={() => void navigate('/logs')}
-            >
-              <ArrowLeft size={16} aria-hidden />
-            </Button>
-            <Button
-              variant="destructive"
-              aria-label={t('app.delete')}
-              disabled={deleteMutation.isPending}
-              onClick={() => setDeleteOpen(true)}
-            >
-              <Trash2 size={16} aria-hidden />
-            </Button>
-          </>
-        }
-      />
+      <PageHeader title={`${t('app.logs')} #${id}`} />
       {query.isError ? (
         <ErrorState>{t('app.error')}</ErrorState>
       ) : query.isPending ? (
