@@ -24,16 +24,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check strict release tag
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            tag="${GITHUB_REF#refs/tags/}"
-            if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-              echo "Release tag must be strict numeric vX.Y.Z: $tag" >&2
-              exit 1
-            fi
-          fi
+        uses: https://forgejo.cloud1ful.com/actions/workflows/actions/release-preflight@main
+        with:
+          allow_branch: 'true'
 
   build-binaries:
     name: Build ${{ matrix.target }} binary
@@ -102,13 +95,10 @@ jobs:
           test -s "$RELEASE_ASSET"
 
       - name: Upload binary
-        uses: https://code.forgejo.org/forgejo/upload-artifact@v5
+        uses: https://forgejo.cloud1ful.com/actions/workflows/actions/upload-artifact@main
         with:
-          overwrite: true
           name: native-${{ github.run_id }}-${{ matrix.target }}
           path: ${{ env.RELEASE_ASSET }}
-          if-no-files-found: error
-          retention-days: 7
 
   image:
     name: Build prebuilt-runtime image
@@ -127,7 +117,7 @@ jobs:
           persist-credentials: false
 
       - name: Download amd64 binary
-        uses: https://code.forgejo.org/forgejo/download-artifact@v7
+        uses: https://forgejo.cloud1ful.com/actions/workflows/actions/download-artifact@main
         with:
           name: native-${{ github.run_id }}-x86_64-unknown-linux-gnu
           path: binary-artifact
